@@ -6842,6 +6842,13 @@ function updateCanvas() {
     updateSidePreviews();
 }
 
+// Gap in px between the previews of two adjacent slides: none when they share a seam.
+function previewGap(leftIndex, rightIndex) {
+    const left = state.screenshots[leftIndex];
+    const right = state.screenshots[rightIndex];
+    return left && right && isLinkedPair(left, right) ? 0 : 10;
+}
+
 function updateSidePreviews() {
     const dims = getCanvasDimensions();
     // Same scale as main preview
@@ -6867,17 +6874,19 @@ function updateSidePreviews() {
         }
     }
 
-    // Calculate main canvas display width and position side previews with 10px gap
+    // Position side previews: 10px gap, or flush when two slides share a seam
     const mainCanvasWidth = dims.width * previewScale;
-    const gap = 10;
-    const sideOffset = mainCanvasWidth / 2 + gap;
-    const farSideOffset = sideOffset + mainCanvasWidth + gap;
+    const i = state.selectedIndex;
+    const leftOffset = mainCanvasWidth / 2 + previewGap(i - 1, i);
+    const farLeftOffset = leftOffset + mainCanvasWidth + previewGap(i - 2, i - 1);
+    const rightOffset = mainCanvasWidth / 2 + previewGap(i, i + 1);
+    const farRightOffset = rightOffset + mainCanvasWidth + previewGap(i + 1, i + 2);
 
     // Previous screenshot (left, index - 1)
     const prevIndex = state.selectedIndex - 1;
     if (prevIndex >= 0 && state.screenshots.length > 1) {
         sidePreviewLeft.classList.remove('hidden');
-        sidePreviewLeft.style.right = `calc(50% + ${sideOffset}px)`;
+        sidePreviewLeft.style.right = `calc(50% + ${leftOffset}px)`;
         // Skip render if already pre-rendered during slide transition
         if (!skipSidePreviewRender) {
             renderScreenshotToCanvas(prevIndex, canvasLeft, ctxLeft, dims, previewScale);
@@ -6895,7 +6904,7 @@ function updateSidePreviews() {
     const farPrevIndex = state.selectedIndex - 2;
     if (farPrevIndex >= 0 && state.screenshots.length > 2) {
         sidePreviewFarLeft.classList.remove('hidden');
-        sidePreviewFarLeft.style.right = `calc(50% + ${farSideOffset}px)`;
+        sidePreviewFarLeft.style.right = `calc(50% + ${farLeftOffset}px)`;
         renderScreenshotToCanvas(farPrevIndex, canvasFarLeft, ctxFarLeft, dims, previewScale);
     } else {
         sidePreviewFarLeft.classList.add('hidden');
@@ -6905,7 +6914,7 @@ function updateSidePreviews() {
     const nextIndex = state.selectedIndex + 1;
     if (nextIndex < state.screenshots.length && state.screenshots.length > 1) {
         sidePreviewRight.classList.remove('hidden');
-        sidePreviewRight.style.left = `calc(50% + ${sideOffset}px)`;
+        sidePreviewRight.style.left = `calc(50% + ${rightOffset}px)`;
         // Skip render if already pre-rendered during slide transition
         if (!skipSidePreviewRender) {
             renderScreenshotToCanvas(nextIndex, canvasRight, ctxRight, dims, previewScale);
@@ -6923,7 +6932,7 @@ function updateSidePreviews() {
     const farNextIndex = state.selectedIndex + 2;
     if (farNextIndex < state.screenshots.length && state.screenshots.length > 2) {
         sidePreviewFarRight.classList.remove('hidden');
-        sidePreviewFarRight.style.left = `calc(50% + ${farSideOffset}px)`;
+        sidePreviewFarRight.style.left = `calc(50% + ${farRightOffset}px)`;
         renderScreenshotToCanvas(farNextIndex, canvasFarRight, ctxFarRight, dims, previewScale);
     } else {
         sidePreviewFarRight.classList.add('hidden');
@@ -6938,7 +6947,9 @@ function slideToScreenshot(newIndex, direction) {
     const maxPreviewWidth = 400;
     const maxPreviewHeight = 700;
     const previewScale = Math.min(maxPreviewWidth / dims.width, maxPreviewHeight / dims.height);
-    const slideDistance = dims.width * previewScale + 10; // canvas width + gap
+    const fromIndex = state.selectedIndex;
+    const gap = direction === 'right' ? previewGap(fromIndex, newIndex) : previewGap(newIndex, fromIndex);
+    const slideDistance = dims.width * previewScale + gap; // canvas width + gap
 
     const newPrevIndex = newIndex - 1;
     const newNextIndex = newIndex + 1;
