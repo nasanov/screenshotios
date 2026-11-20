@@ -157,9 +157,25 @@
         updateCanvas();
     }
 
+    // Rows of slide index+1's first column that change when slide index stops
+    // continuing across, i.e. how much of the incoming phone reaches the seam.
+    function incomingRows(index) {
+        const ss = state.screenshots[index].screenshot;
+        const withPhone = renderSlide(index + 1);
+        ss.continueAcross = false;
+        const without = renderSlide(index + 1);
+        ss.continueAcross = true;
+        let rows = 0;
+        for (let y = 0; y < withPhone.height; y++) {
+            const i = y * withPhone.width * 4;
+            if (Math.abs(withPhone.data[i] - without.data[i]) + Math.abs(withPhone.data[i + 1] - without.data[i + 1]) + Math.abs(withPhone.data[i + 2] - without.data[i + 2]) > 30) rows++;
+        }
+        return rows;
+    }
+
     function seam(index) {
         return seamColumnDiff(renderSlide(index), renderSlide(index + 1));
     }
 
-    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, spanScenario, seam, waitFor };
+    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, spanScenario, incomingRows, seam, waitFor };
 })();

@@ -733,6 +733,37 @@ function animateThreeJS() {
     requestThreeJSRender();
 }
 
+// Scale, position and rotate a phone pivot from a screenshot's settings.
+// `aspect` is one slide's width / height (used to convert the seam shift).
+function applyPhoneTransform(pivot, ss, config, aspect) {
+    const screenshotScale = ss.scale / 100;
+    pivot.scale.setScalar(screenshotScale);
+
+    // Position: match 2D behavior where available space depends on (1 - scale)
+    // X uses a smaller factor since the canvas is taller than wide
+    const availableSpaceY = (1 - screenshotScale) * 2;
+    const availableSpaceX = (1 - screenshotScale) * 0.9;
+    const xOffset = ((ss.x - 50) / 50) * availableSpaceX;
+    const yOffset = -((ss.y - 50) / 50) * availableSpaceY; // Inverted for 3D
+    const seamX = ss.continueAcross
+        ? seamShiftToWorldX(ss.seamShift ?? 0, threeCamera.fov, threeCamera.position.z, basePositionOffset.z, aspect)
+        : 0;
+    pivot.position.set(
+        xOffset + basePositionOffset.x + seamX,
+        yOffset + basePositionOffset.y,
+        basePositionOffset.z
+    );
+
+    // Rotation: screenshot's 3D rotation + model base rotation
+    const rotation3D = ss.rotation3D || { x: 0, y: 0, z: 0 };
+    const modelRot = config.modelRotation || { x: 0, y: 0, z: 0 };
+    pivot.rotation.set(
+        (rotation3D.x + modelRot.x) * Math.PI / 180,
+        (rotation3D.y + modelRot.y) * Math.PI / 180,
+        (rotation3D.z + modelRot.z) * Math.PI / 180
+    );
+}
+
 // Render 3D phone only (with transparent background) to be composited
 function renderThreeJSToCanvas(targetCanvas, width, height) {
     if (!threeRenderer || !threeScene || !threeCamera || !phonePivot) return;
@@ -750,32 +781,8 @@ function renderThreeJSToCanvas(targetCanvas, width, height) {
         // Use getScreenshotSettings() helper if available, otherwise fall back to defaults
         const ss = typeof getScreenshotSettings === 'function' ? getScreenshotSettings() : state.defaults?.screenshot;
         if (ss) {
-            // Scale: use screenshot.scale to adjust model size
-            const screenshotScale = ss.scale / 100;
-            phonePivot.scale.setScalar(screenshotScale);
-
-            // Position: match 2D behavior where available space depends on (1 - scale)
-            // This ensures same percentages look the same in 2D and 3D
-            // X uses smaller factor (1.1) since canvas is taller than wide (400x700 aspect)
-            const availableSpaceY = (1 - screenshotScale) * 2;
-            const availableSpaceX = (1 - screenshotScale) * 0.9;
-            const xOffset = ((ss.x - 50) / 50) * availableSpaceX;
-            const yOffset = -((ss.y - 50) / 50) * availableSpaceY; // Inverted for 3D
-            phonePivot.position.set(
-                xOffset + basePositionOffset.x,
-                yOffset + basePositionOffset.y,
-                basePositionOffset.z
-            );
-
-            // Rotation: apply 3D rotation from current screenshot settings + model base rotation
-            const rotation3D = ss.rotation3D || { x: 0, y: 0, z: 0 };
             const config = deviceConfigs[currentDeviceModel] || deviceConfigs.iphone;
-            const modelRot = config.modelRotation || { x: 0, y: 0, z: 0 };
-            phonePivot.rotation.set(
-                (rotation3D.x + modelRot.x) * Math.PI / 180,
-                (rotation3D.y + modelRot.y) * Math.PI / 180,
-                (rotation3D.z + modelRot.z) * Math.PI / 180
-            );
+            applyPhoneTransform(phonePivot, ss, config, dims.width / dims.height);
         }
     }
 
@@ -810,7 +817,9 @@ function renderThreeJSToCanvas(targetCanvas, width, height) {
 }
 
 // Render 3D for a specific screenshot index (used for side previews)
-function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex) {
+// viewWindow: which slide-sized third of a view three slides wide (centred on
+// this screenshot's slide) to render: -1 left neighbor, 0 own slide, 1 right.
+function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex, viewWindow = 0) {
     if (!threeRenderer || !threeScene || !threeCamera) return;
     if (typeof state === 'undefined' || !state.screenshots[screenshotIndex]) return;
 
@@ -894,27 +903,7 @@ function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex
         }
     }
 
-    // Apply rotation for this screenshot + model base rotation
-    const rotation3D = ss.rotation3D || { x: 0, y: 0, z: 0 };
-    const modelRot = config.modelRotation || { x: 0, y: 0, z: 0 };
-    pivotToUse.rotation.set(
-        (rotation3D.x + modelRot.x) * Math.PI / 180,
-        (rotation3D.y + modelRot.y) * Math.PI / 180,
-        (rotation3D.z + modelRot.z) * Math.PI / 180
-    );
-
-    // Apply scale and position (matching 2D behavior)
-    const screenshotScale = ss.scale / 100;
-    pivotToUse.scale.setScalar(screenshotScale);
-    const availableSpaceY = (1 - screenshotScale) * 2;
-    const availableSpaceX = (1 - screenshotScale) * 0.9;
-    const xOffset = ((ss.x - 50) / 50) * availableSpaceX;
-    const yOffset = -((ss.y - 50) / 50) * availableSpaceY;
-    pivotToUse.position.set(
-        xOffset + basePositionOffset.x,
-        yOffset + basePositionOffset.y,
-        basePositionOffset.z
-    );
+    applyPhoneTransform(pivotToUse, ss, config, dims.width / dims.height);
 
     // Set transparent background for compositing
     threeScene.background = null;
@@ -923,7 +912,14 @@ function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex
     // Temporarily resize renderer
     const oldSize = { width: 400, height: 700 };
     threeRenderer.setSize(dims.width, dims.height);
-    threeCamera.aspect = dims.width / dims.height;
+    if (viewWindow !== 0) {
+        // Same frustum as the slide's own render, widened to three slides;
+        // render only the requested third so perspective matches at the seam.
+        threeCamera.aspect = (3 * dims.width) / dims.height;
+        threeCamera.setViewOffset(3 * dims.width, dims.height, (viewWindow + 1) * dims.width, 0, dims.width, dims.height);
+    } else {
+        threeCamera.aspect = dims.width / dims.height;
+    }
     threeCamera.updateProjectionMatrix();
 
     // Clear the renderer before drawing (ensures clean transparency)
@@ -938,6 +934,7 @@ function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex
 
     // Restore everything
     threeRenderer.setSize(oldSize.width, oldSize.height);
+    if (viewWindow !== 0) threeCamera.clearViewOffset();
     threeCamera.aspect = oldSize.width / oldSize.height;
     threeCamera.updateProjectionMatrix();
     threeScene.background = originalBackground;
@@ -1094,8 +1091,15 @@ function setup3DCanvasInteraction() {
         if (!ss) return;
 
         if (isAltDragging) {
-            // Alt+drag: move position (x, y)
-            ss.x = Math.max(0, Math.min(100, ss.x + deltaX * 0.2));
+            // Alt+drag: move position (x, y). While continuing onto neighboring
+            // slides, horizontal drag moves the phone across the edge instead.
+            if (ss.continueAcross) {
+                ss.seamShift = Math.max(-1, Math.min(1, (ss.seamShift ?? 0) + deltaX * 0.002));
+                document.getElementById('seam-shift').value = ss.seamShift;
+                document.getElementById('seam-shift-value').textContent = formatSeamShift(ss.seamShift);
+            } else {
+                ss.x = Math.max(0, Math.min(100, ss.x + deltaX * 0.2));
+            }
             ss.y = Math.max(0, Math.min(100, ss.y + deltaY * 0.2));
 
             // Update sliders
