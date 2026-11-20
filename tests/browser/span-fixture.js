@@ -173,9 +173,63 @@
         return rows;
     }
 
+    // Run an export function with the download intercepted; resolves to the
+    // ZIP's files as { name: ImageData }.
+    async function captureExport(run) {
+        let blob = null;
+        const origCreate = URL.createObjectURL;
+        const origClick = HTMLAnchorElement.prototype.click;
+        URL.createObjectURL = (b) => { blob = b; return origCreate.call(URL, b); };
+        HTMLAnchorElement.prototype.click = function () {};
+        try {
+            await run();
+            await waitFor(() => blob, 30000);
+        } finally {
+            URL.createObjectURL = origCreate;
+            HTMLAnchorElement.prototype.click = origClick;
+        }
+        const zip = await JSZip.loadAsync(blob);
+        const files = {};
+        for (const name of Object.keys(zip.files)) {
+            if (zip.files[name].dir) continue;
+            const png = await zip.files[name].async('blob');
+            const bmp = await createImageBitmap(png);
+            const c = document.createElement('canvas');
+            c.width = bmp.width;
+            c.height = bmp.height;
+            c.getContext('2d').drawImage(bmp, 0, 0);
+            files[name] = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        }
+        return files;
+    }
+
+    // Run exportCurrent() with the download intercepted; resolves to ImageData.
+    async function captureExportCurrent() {
+        let href = null;
+        const origClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () { href = this.href; };
+        try {
+            await exportCurrent();
+            await waitFor(() => href, 30000);
+        } finally {
+            HTMLAnchorElement.prototype.click = origClick;
+        }
+        const bmp = await createImageBitmap(await (await fetch(href)).blob());
+        const c = document.createElement('canvas');
+        c.width = bmp.width;
+        c.height = bmp.height;
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        return c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    }
+
+    async function hashImage(imageData) {
+        const digest = await crypto.subtle.digest('SHA-256', imageData.data);
+        return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
     function seam(index) {
         return seamColumnDiff(renderSlide(index), renderSlide(index + 1));
     }
 
-    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, spanScenario, incomingRows, seam, waitFor };
+    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, spanScenario, incomingRows, captureExport, captureExportCurrent, hashImage, seam, waitFor };
 })();

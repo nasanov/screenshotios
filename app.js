@@ -7906,11 +7906,29 @@ function hexToRgba(hex, alpha) {
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// Wait until every 3D device model used by any slide is loaded, so phones
+// continuing from a neighbor are present in the exported image.
+async function ensureDeviceModelsLoaded() {
+    const devices = new Set(state.screenshots
+        .filter(s => s.screenshot?.use3D)
+        .map(s => s.screenshot.device3D || 'iphone'));
+    if (devices.size === 0 || typeof loadCachedPhoneModel !== 'function') return;
+    await Promise.all([...devices].map(d => loadCachedPhoneModel(d).catch(err => {
+        console.error('Could not load 3D model for export:', d, err);
+    })));
+    const start = Date.now();
+    while (!phoneModelLoaded && Date.now() - start < 15000) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+}
+
 async function exportCurrent() {
     if (state.screenshots.length === 0) {
         await showAppAlert('Please upload a screenshot first', 'info');
         return;
     }
+
+    await ensureDeviceModelsLoaded();
 
     // Ensure canvas is up-to-date (especially important for 3D mode)
     updateCanvas();
@@ -7966,6 +7984,7 @@ function hideExportProgress() {
 
 // Export all screenshots for a specific language
 async function exportAllForLanguage(lang) {
+    await ensureDeviceModelsLoaded();
     const originalIndex = state.selectedIndex;
     const originalLang = state.currentLanguage;
     const zip = new JSZip();
@@ -8031,6 +8050,7 @@ async function exportAllForLanguage(lang) {
 
 // Export all screenshots for all languages (separate folders)
 async function exportAllLanguages() {
+    await ensureDeviceModelsLoaded();
     const originalIndex = state.selectedIndex;
     const originalLang = state.currentLanguage;
     const zip = new JSZip();
