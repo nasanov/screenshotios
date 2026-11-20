@@ -26,7 +26,8 @@ const state = {
             overlayColor: '#000000',
             overlayOpacity: 0,
             noise: false,
-            noiseIntensity: 10
+            noiseIntensity: 10,
+            continueToNext: false
         },
         screenshot: {
             scale: 70,
@@ -38,6 +39,8 @@ const state = {
             use3D: false,
             device3D: 'iphone',
             rotation3D: { x: 0, y: 0, z: 0 },
+            continueAcross: false,
+            seamShift: 0,
             shadow: {
                 enabled: true,
                 color: '#000000',
@@ -1866,7 +1869,8 @@ function resetStateToDefaults() {
             overlayColor: '#000000',
             overlayOpacity: 0,
             noise: false,
-            noiseIntensity: 10
+            noiseIntensity: 10,
+            continueToNext: false
         },
         screenshot: {
             scale: 70,
@@ -1875,6 +1879,8 @@ function resetStateToDefaults() {
             rotation: 0,
             perspective: 0,
             cornerRadius: 24,
+            continueAcross: false,
+            seamShift: 0,
             shadow: {
                 enabled: true,
                 color: '#000000',
@@ -2126,6 +2132,31 @@ function updateFrameColorSwatches(deviceType, activeColorId) {
 }
 
 // Sync UI controls with current state
+// Reflect the current slide's continue-across settings in the Device tab.
+function syncSpanControls() {
+    const ss = getScreenshotSettings();
+    const across = ss.continueAcross ?? false;
+    const shift = ss.seamShift ?? 0;
+    const acrossToggle = document.getElementById('continue-across');
+    acrossToggle.classList.toggle('active', across);
+    acrossToggle.setAttribute('aria-checked', String(across));
+    document.getElementById('seam-shift-group').style.display = across ? '' : 'none';
+    document.getElementById('seam-shift').value = shift;
+    document.getElementById('seam-shift-value').textContent = formatSeamShift(shift);
+
+    const index = state.selectedIndex;
+    const allowed = canContinueBackground(state.screenshots, index);
+    const inherited = index > 0 && state.screenshots[index - 1]?.background?.continueToNext === true;
+    const bgOn = allowed && (getBackground().continueToNext ?? false);
+    const bgToggle = document.getElementById('continue-background');
+    bgToggle.classList.toggle('active', bgOn);
+    bgToggle.classList.toggle('disabled', !allowed);
+    bgToggle.setAttribute('aria-checked', String(bgOn));
+    bgToggle.setAttribute('aria-disabled', String(!allowed));
+    bgToggle.tabIndex = allowed ? 0 : -1;
+    document.getElementById('continue-background-hint').style.display = inherited ? '' : 'none';
+}
+
 function syncUIWithState() {
     // Update language button
     updateLanguageButton();
@@ -2195,6 +2226,7 @@ function syncUIWithState() {
     document.getElementById('screenshot-y-value').textContent = formatValue(ss.y) + '%';
     document.getElementById('screenshot-x').value = ss.x;
     document.getElementById('screenshot-x-value').textContent = formatValue(ss.x) + '%';
+    syncSpanControls();
     document.getElementById('corner-radius').value = ss.cornerRadius;
     document.getElementById('corner-radius-value').textContent = formatValue(ss.cornerRadius) + 'px';
     document.getElementById('screenshot-rotation').value = ss.rotation;
@@ -4364,6 +4396,33 @@ function setupEventListeners() {
     document.getElementById('screenshot-x').addEventListener('input', (e) => {
         setScreenshotSetting('x', parseInt(e.target.value));
         document.getElementById('screenshot-x-value').textContent = formatValue(e.target.value) + '%';
+        updateCanvas();
+    });
+
+    // Phone / background continuing onto neighboring slides
+    const onToggleActivate = (el, handler) => {
+        el.addEventListener('click', handler);
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handler();
+            }
+        });
+    };
+    onToggleActivate(document.getElementById('continue-across'), () => {
+        setScreenshotSetting('continueAcross', !getScreenshotSettings().continueAcross);
+        syncSpanControls();
+        updateCanvas();
+    });
+    document.getElementById('seam-shift').addEventListener('input', (e) => {
+        setScreenshotSetting('seamShift', parseFloat(e.target.value));
+        document.getElementById('seam-shift-value').textContent = formatSeamShift(parseFloat(e.target.value));
+        updateCanvas();
+    });
+    onToggleActivate(document.getElementById('continue-background'), () => {
+        if (!canContinueBackground(state.screenshots, state.selectedIndex)) return;
+        setBackground('continueToNext', !getBackground().continueToNext);
+        syncSpanControls();
         updateCanvas();
     });
 
