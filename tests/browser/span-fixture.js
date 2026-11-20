@@ -140,9 +140,26 @@
         return n;
     }
 
+    // Slide 0's tilted phone continues onto slide 1 with a continued, contrasting
+    // gradient; slide 1 keeps its own smaller phone.
+    async function spanScenario({ use3D = false } = {}) {
+        await setup({ use3D });
+        const s0 = state.screenshots[0];
+        Object.assign(s0.screenshot, { continueAcross: true, seamShift: 0.5 });
+        if (use3D) Object.assign(s0.screenshot, { rotation3D: { x: 10, y: -20, z: 5 }, scale: 85, seamShift: 0.45 });
+        else Object.assign(s0.screenshot, { rotation: 8, perspective: 5 });
+        Object.assign(s0.background, {
+            type: 'gradient',
+            continueToNext: true,
+            gradient: { angle: 135, stops: [{ color: '#ff5500', position: 0 }, { color: '#0033ff', position: 100 }] },
+        });
+        Object.assign(state.screenshots[1].screenshot, { x: 70, scale: 50 });
+        updateCanvas();
+    }
+
     function seam(index) {
         return seamColumnDiff(renderSlide(index), renderSlide(index + 1));
     }
 
-    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, seam, waitFor };
+    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, spanScenario, seam, waitFor };
 })();

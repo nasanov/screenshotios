@@ -6799,13 +6799,11 @@ function updateCanvas() {
     canvas.style.width = (dims.width * scale) + 'px';
     canvas.style.height = (dims.height * scale) + 'px';
 
-    // Draw background
-    drawBackground();
+    // Background (own, or continued from a neighbor) and noise
+    drawSlideBackground(ctx, dims, state.selectedIndex);
 
-    // Draw noise overlay on background if enabled
-    if (getBackground().noise) {
-        drawNoise();
-    }
+    // Phones continuing onto this slide from its neighbors
+    drawIncomingDevices(ctx, dims, state.selectedIndex);
 
     // Elements behind screenshot
     drawElements(ctx, dims, 'behind-screenshot');
@@ -7047,14 +7045,11 @@ function renderScreenshotToCanvas(index, targetCanvas, targetCtx, dims, previewS
     // Clear canvas explicitly
     targetCtx.clearRect(0, 0, dims.width, dims.height);
 
-    // Draw background for this screenshot
-    const bg = screenshot.background;
-    drawBackgroundToContext(targetCtx, dims, bg);
+    // Background (own, or continued from a neighbor) and noise
+    drawSlideBackground(targetCtx, dims, index);
 
-    // Draw noise if enabled
-    if (bg.noise) {
-        drawNoiseToContext(targetCtx, dims, bg.noiseIntensity);
-    }
+    // Phones continuing onto this slide from its neighbors
+    drawIncomingDevices(targetCtx, dims, index);
 
     const elements = screenshot.elements || [];
 
@@ -7088,6 +7083,42 @@ function renderScreenshotToCanvas(index, targetCanvas, targetCtx, dims, previewS
 
     // Elements above text
     drawElementsToContext(targetCtx, dims, elements, 'above-text');
+}
+
+// Draw slide `index`'s background. When a background continues across two
+// slides it is drawn over a strip two slides wide and this slide shows its part.
+function drawSlideBackground(context, dims, index) {
+    const { sourceIndex, part, span } = getBackgroundSource(state.screenshots, index);
+    const bg = state.screenshots[sourceIndex]?.background || getBackground();
+    context.save();
+    context.translate(-part * dims.width, 0);
+    drawBackgroundToContext(context, { width: dims.width * span, height: dims.height }, bg);
+    context.restore();
+    if (bg.noise) {
+        drawNoiseToContext(context, dims, bg.noiseIntensity);
+    }
+}
+
+// Draw the parts of neighboring slides' phones (and their popouts) that
+// overflow onto slide `index`. Drawn under this slide's own content.
+function drawIncomingDevices(context, dims, index) {
+    for (const { sourceIndex, viewWindow } of getIncomingSources(state.screenshots, index)) {
+        const source = state.screenshots[sourceIndex];
+        const img = getScreenshotImage(source);
+        if (!img) continue;
+        const settings = source.screenshot;
+        if (settings.use3D) {
+            if (!phoneModelLoaded || typeof renderThreeJSForScreenshot !== 'function') continue;
+            renderThreeJSForScreenshot(context.canvas, dims.width, dims.height, sourceIndex, viewWindow);
+        }
+        context.save();
+        context.translate(-viewWindow * dims.width, 0);
+        if (!settings.use3D) {
+            drawScreenshotToContext(context, dims, img, settings);
+        }
+        drawPopoutsToContext(context, dims, source.popouts || [], img, settings);
+        context.restore();
+    }
 }
 
 function drawBackgroundToContext(context, dims, bg) {
@@ -7156,13 +7187,14 @@ function drawBackgroundToContext(context, dims, bg) {
     }
 }
 
+// Same strength the exported image has always used (intensity 100 = ±25 levels).
 function drawNoiseToContext(context, dims, intensity) {
     const imageData = context.getImageData(0, 0, dims.width, dims.height);
     const data = imageData.data;
-    const noiseAmount = intensity / 100;
+    const amplitude = intensity / 100 * 50;
 
     for (let i = 0; i < data.length; i += 4) {
-        const noise = (Math.random() - 0.5) * 255 * noiseAmount;
+        const noise = (Math.random() - 0.5) * amplitude;
         data[i] = Math.max(0, Math.min(255, data[i] + noise));
         data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise));
         data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise));
@@ -7681,76 +7713,6 @@ function drawStar(context, cx, cy, size, color) {
     context.restore();
 }
 
-function drawBackground() {
-    const dims = getCanvasDimensions();
-    const bg = getBackground();
-
-    if (bg.type === 'gradient') {
-        const angle = bg.gradient.angle * Math.PI / 180;
-        const x1 = dims.width / 2 - Math.cos(angle) * dims.width;
-        const y1 = dims.height / 2 - Math.sin(angle) * dims.height;
-        const x2 = dims.width / 2 + Math.cos(angle) * dims.width;
-        const y2 = dims.height / 2 + Math.sin(angle) * dims.height;
-
-        const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
-        bg.gradient.stops.forEach(stop => {
-            gradient.addColorStop(stop.position / 100, stop.color);
-        });
-
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, dims.width, dims.height);
-    } else if (bg.type === 'solid') {
-        ctx.fillStyle = bg.solid;
-        ctx.fillRect(0, 0, dims.width, dims.height);
-    } else if (bg.type === 'image' && bg.image) {
-        const img = bg.image;
-        let sx = 0, sy = 0, sw = img.width, sh = img.height;
-        let dx = 0, dy = 0, dw = dims.width, dh = dims.height;
-
-        if (bg.imageFit === 'cover') {
-            const imgRatio = img.width / img.height;
-            const canvasRatio = dims.width / dims.height;
-
-            if (imgRatio > canvasRatio) {
-                sw = img.height * canvasRatio;
-                sx = (img.width - sw) / 2;
-            } else {
-                sh = img.width / canvasRatio;
-                sy = (img.height - sh) / 2;
-            }
-        } else if (bg.imageFit === 'contain') {
-            const imgRatio = img.width / img.height;
-            const canvasRatio = dims.width / dims.height;
-
-            if (imgRatio > canvasRatio) {
-                dh = dims.width / imgRatio;
-                dy = (dims.height - dh) / 2;
-            } else {
-                dw = dims.height * imgRatio;
-                dx = (dims.width - dw) / 2;
-            }
-
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, dims.width, dims.height);
-        }
-
-        if (bg.imageBlur > 0) {
-            ctx.filter = `blur(${bg.imageBlur}px)`;
-        }
-
-        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
-        ctx.filter = 'none';
-
-        // Overlay
-        if (bg.overlayOpacity > 0) {
-            ctx.fillStyle = bg.overlayColor;
-            ctx.globalAlpha = bg.overlayOpacity / 100;
-            ctx.fillRect(0, 0, dims.width, dims.height);
-            ctx.globalAlpha = 1;
-        }
-    }
-}
-
 // Main-canvas wrapper around the shared 2D device renderer.
 function drawScreenshot() {
     const screenshot = state.screenshots[state.selectedIndex];
@@ -7890,22 +7852,6 @@ function drawText() {
             ctx.textBaseline = 'bottom';
         }
     }
-}
-
-function drawNoise() {
-    const dims = getCanvasDimensions();
-    const imageData = ctx.getImageData(0, 0, dims.width, dims.height);
-    const data = imageData.data;
-    const intensity = getBackground().noiseIntensity / 100 * 50;
-
-    for (let i = 0; i < data.length; i += 4) {
-        const noise = (Math.random() - 0.5) * intensity;
-        data[i] = Math.min(255, Math.max(0, data[i] + noise));
-        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
-        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
-    }
-
-    ctx.putImageData(imageData, 0, 0);
 }
 
 function wrapText(ctx, text, maxWidth) {
