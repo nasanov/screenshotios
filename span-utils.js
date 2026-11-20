@@ -77,6 +77,21 @@
         return rows ? total / (rows * 3) : 0;
     }
 
+    // Settings that describe how a slide joins its neighbors. They are layout,
+    // not style, so copying a style between slides must not move them.
+    const SPAN_SCREENSHOT_KEYS = ['continueAcross', 'seamShift'];
+    const SPAN_BACKGROUND_KEYS = ['continueToNext'];
+
+    // Put `previous`'s values for `keys` back onto `copied` (deleting keys
+    // `previous` didn't have). Returns `copied`.
+    function keepSpanLayout(copied, previous, keys) {
+        for (const key of keys) {
+            if (previous && key in previous) copied[key] = previous[key];
+            else delete copied[key];
+        }
+        return copied;
+    }
+
     const api = {
         getIncomingSources,
         getBackgroundSource,
@@ -86,6 +101,9 @@
         seamShiftToWorldX,
         formatSeamShift,
         seamColumnDiff,
+        keepSpanLayout,
+        SPAN_SCREENSHOT_KEYS,
+        SPAN_BACKGROUND_KEYS,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else Object.assign(root, api);

@@ -9,6 +9,9 @@ const {
     seamShiftToWorldX,
     formatSeamShift,
     seamColumnDiff,
+    keepSpanLayout,
+    SPAN_SCREENSHOT_KEYS,
+    SPAN_BACKGROUND_KEYS,
 } = require('../span-utils.js');
 
 const slide = ({ across, bg } = {}) => ({
@@ -162,4 +165,14 @@ test('seamColumnDiff: touching columns differing by 30 give 30', () => {
     const left = img(2, 1, () => [100, 100, 100]);
     const right = img(2, 1, () => [130, 130, 130]);
     assert.equal(seamColumnDiff(left, right), 30);
+});
+
+test('keepSpanLayout: restores the target slide\'s own layout values over copied ones', () => {
+    const copied = { scale: 80, continueAcross: true, seamShift: 0.5 };
+    const previous = { scale: 60, continueAcross: false, seamShift: 0 };
+    assert.deepEqual(keepSpanLayout(copied, previous, SPAN_SCREENSHOT_KEYS), { scale: 80, continueAcross: false, seamShift: 0 });
+});
+
+test('keepSpanLayout: removes copied layout keys the target never had', () => {
+    assert.deepEqual(keepSpanLayout({ type: 'solid', continueToNext: true }, {}, SPAN_BACKGROUND_KEYS), { type: 'solid' });
 });

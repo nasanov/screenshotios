@@ -585,8 +585,9 @@ function setTextSetting(key, value) {
 function setCurrentScreenshotAsDefault() {
     const screenshot = getCurrentScreenshot();
     if (screenshot) {
-        state.defaults.background = JSON.parse(JSON.stringify(screenshot.background));
-        state.defaults.screenshot = JSON.parse(JSON.stringify(screenshot.screenshot));
+        // New slides never start out joined to their neighbors
+        state.defaults.background = keepSpanLayout(JSON.parse(JSON.stringify(screenshot.background)), null, SPAN_BACKGROUND_KEYS);
+        state.defaults.screenshot = keepSpanLayout(JSON.parse(JSON.stringify(screenshot.screenshot)), null, SPAN_SCREENSHOT_KEYS);
         state.defaults.text = JSON.parse(JSON.stringify(screenshot.text));
     }
 }
@@ -6572,15 +6573,15 @@ function transferStyle(sourceIndex, targetIndex) {
         return;
     }
 
-    // Deep copy background settings
-    target.background = JSON.parse(JSON.stringify(source.background));
+    // Deep copy background settings (the target keeps its own across-slide layout)
+    target.background = keepSpanLayout(JSON.parse(JSON.stringify(source.background)), target.background, SPAN_BACKGROUND_KEYS);
     // Handle background image separately (not JSON serializable)
     if (source.background.image) {
         target.background.image = source.background.image;
     }
 
-    // Deep copy screenshot settings
-    target.screenshot = JSON.parse(JSON.stringify(source.screenshot));
+    // Deep copy screenshot settings (the target keeps its own across-slide layout)
+    target.screenshot = keepSpanLayout(JSON.parse(JSON.stringify(source.screenshot)), target.screenshot, SPAN_SCREENSHOT_KEYS);
 
     // Copy text styling but preserve actual text content
     const targetHeadlines = target.text.headlines;
@@ -6635,15 +6636,15 @@ function applyStyleToAll() {
     state.screenshots.forEach((target, index) => {
         if (index === applyStyleSourceIndex) return; // Skip source
 
-        // Deep copy background settings
-        target.background = JSON.parse(JSON.stringify(source.background));
+        // Deep copy background settings (each slide keeps its own across-slide layout)
+        target.background = keepSpanLayout(JSON.parse(JSON.stringify(source.background)), target.background, SPAN_BACKGROUND_KEYS);
         // Handle background image separately (not JSON serializable)
         if (source.background.image) {
             target.background.image = source.background.image;
         }
 
-        // Deep copy screenshot settings
-        target.screenshot = JSON.parse(JSON.stringify(source.screenshot));
+        // Deep copy screenshot settings (each slide keeps its own across-slide layout)
+        target.screenshot = keepSpanLayout(JSON.parse(JSON.stringify(source.screenshot)), target.screenshot, SPAN_SCREENSHOT_KEYS);
 
         // Copy text styling but preserve actual text content
         const targetHeadlines = target.text.headlines;
