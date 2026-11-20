@@ -91,6 +91,22 @@ var frameColorPresets = {
 // Store original material colors for the current model
 let originalMaterialColors = {};
 
+// Record every mesh material color of `model` so it can be restored.
+function snapshotMaterialColors(model) {
+    const saved = [];
+    model?.traverse((child) => {
+        if (child.isMesh && child.material?.color) {
+            saved.push([child.material, child.material.color.clone()]);
+        }
+    });
+    return saved;
+}
+
+function restoreMaterialColors(saved) {
+    if (!saved) return;
+    for (const [material, color] of saved) material.color.copy(color);
+}
+
 // Apply a frame color preset to the phone model
 function setPhoneFrameColor(presetId, deviceType) {
     if (!phoneModel) return;
@@ -894,7 +910,10 @@ function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex
         screenPlaneToUse.material = newMaterial;
     }
 
-    // Apply frame color for this screenshot
+    // Apply frame color for this screenshot, remembering the model's colors
+    // so this temporary change can't leak into other renders
+    const modelToTint = useCurrentModel ? phoneModel : phoneModelCache[screenshotDeviceType]?.model;
+    const savedColors = ss.frameColor ? snapshotMaterialColors(modelToTint) : null;
     if (ss.frameColor) {
         if (useCurrentModel) {
             setPhoneFrameColor(ss.frameColor, screenshotDeviceType);
@@ -952,13 +971,8 @@ function renderThreeJSForScreenshot(targetCanvas, width, height, screenshotIndex
         screenPlaneToUse.material = oldMaterial;
     }
 
-    // Restore frame color on current model if we changed it
-    if (useCurrentModel && ss.frameColor && typeof state !== 'undefined') {
-        const currentSS = typeof getScreenshotSettings === 'function' ? getScreenshotSettings() : null;
-        if (currentSS?.frameColor) {
-            setPhoneFrameColor(currentSS.frameColor, currentDeviceModel);
-        }
-    }
+    // Restore the model's colors from before this render
+    restoreMaterialColors(savedColors);
 
     // Clean up: remove cached model from scene and restore current model visibility
     if (!useCurrentModel) {
