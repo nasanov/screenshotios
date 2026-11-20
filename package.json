@@ -1,0 +1,11 @@
+{
+  "name": "screenshotios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Create App Store marketing screenshots in the browser",
+  "author": "nasanov",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 8000"
+  }
+}
