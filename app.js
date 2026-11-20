@@ -2145,9 +2145,11 @@ function syncSpanControls() {
     document.getElementById('seam-shift-value').textContent = formatSeamShift(shift);
 
     const index = state.selectedIndex;
-    const allowed = canContinueBackground(state.screenshots, index);
-    const inherited = index > 0 && state.screenshots[index - 1]?.background?.continueToNext === true;
-    const bgOn = allowed && (getBackground().continueToNext ?? false);
+    const ownFlag = getBackground().continueToNext ?? false;
+    // Always let the user switch an existing flag off, even when it has no effect
+    const allowed = canContinueBackground(state.screenshots, index) || ownFlag;
+    const inherited = index > 0 && backgroundContinues(state.screenshots, index - 1);
+    const bgOn = ownFlag;
     const bgToggle = document.getElementById('continue-background');
     bgToggle.classList.toggle('active', bgOn);
     bgToggle.classList.toggle('disabled', !allowed);
@@ -4420,8 +4422,9 @@ function setupEventListeners() {
         updateCanvas();
     });
     onToggleActivate(document.getElementById('continue-background'), () => {
-        if (!canContinueBackground(state.screenshots, state.selectedIndex)) return;
-        setBackground('continueToNext', !getBackground().continueToNext);
+        const ownFlag = getBackground().continueToNext ?? false;
+        if (!ownFlag && !canContinueBackground(state.screenshots, state.selectedIndex)) return;
+        setBackground('continueToNext', !ownFlag);
         syncSpanControls();
         updateCanvas();
     });
@@ -6844,9 +6847,7 @@ function updateCanvas() {
 
 // Gap in px between the previews of two adjacent slides: none when they share a seam.
 function previewGap(leftIndex, rightIndex) {
-    const left = state.screenshots[leftIndex];
-    const right = state.screenshots[rightIndex];
-    return left && right && isLinkedPair(left, right) ? 0 : 10;
+    return rightIndex === leftIndex + 1 && isLinkedPair(state.screenshots, leftIndex) ? 0 : 10;
 }
 
 function updateSidePreviews() {

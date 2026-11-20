@@ -5,6 +5,7 @@ const {
     getBackgroundSource,
     canContinueBackground,
     isLinkedPair,
+    backgroundContinues,
     seamShiftToWorldX,
     formatSeamShift,
     seamColumnDiff,
@@ -66,6 +67,11 @@ test('getBackgroundSource: inheritance wins over own continuation', () => {
     assert.deepEqual(getBackgroundSource(s, 1), { sourceIndex: 0, part: 1, span: 2 });
 });
 
+test('getBackgroundSource: after an inheriting slide, the next slide keeps its own background', () => {
+    const s = [slide({ bg: true }), slide({ bg: true }), slide()];
+    assert.deepEqual(getBackgroundSource(s, 2), { sourceIndex: 2, part: 0, span: 1 });
+});
+
 test('getBackgroundSource: plain slide uses its own background', () => {
     assert.deepEqual(getBackgroundSource([slide(), slide()], 1), { sourceIndex: 1, part: 0, span: 1 });
 });
@@ -83,23 +89,42 @@ test('canContinueBackground: true otherwise', () => {
 });
 
 test('isLinkedPair: left phone continuing links the pair', () => {
-    assert.equal(isLinkedPair(slide({ across: true }), slide()), true);
+    assert.equal(isLinkedPair([slide({ across: true }), slide()], 0), true);
 });
 
 test('isLinkedPair: right phone continuing links the pair', () => {
-    assert.equal(isLinkedPair(slide(), slide({ across: true })), true);
+    assert.equal(isLinkedPair([slide(), slide({ across: true })], 0), true);
 });
 
 test('isLinkedPair: left background continuing links the pair', () => {
-    assert.equal(isLinkedPair(slide({ bg: true }), slide()), true);
+    assert.equal(isLinkedPair([slide({ bg: true }), slide()], 0), true);
 });
 
 test('isLinkedPair: right background continuing does not link to the left', () => {
-    assert.equal(isLinkedPair(slide(), slide({ bg: true })), false);
+    assert.equal(isLinkedPair([slide(), slide({ bg: true })], 0), false);
 });
 
 test('isLinkedPair: missing sub-objects are not linked', () => {
-    assert.equal(isLinkedPair({}, {}), false);
+    assert.equal(isLinkedPair([{}, {}], 0), false);
+});
+
+test('isLinkedPair: an inheriting slide\'s own background flag does not link it onward', () => {
+    assert.equal(isLinkedPair([slide({ bg: true }), slide({ bg: true }), slide()], 1), false);
+});
+
+test('backgroundContinues: a slide inheriting its background does not continue it', () => {
+    const s = [slide({ bg: true }), slide({ bg: true }), slide()];
+    assert.equal(backgroundContinues(s, 0), true);
+    assert.equal(backgroundContinues(s, 1), false);
+});
+
+test('backgroundContinues: alternates along a chain of flags', () => {
+    const s = [slide({ bg: true }), slide({ bg: true }), slide({ bg: true }), slide()];
+    assert.deepEqual([0, 1, 2, 3].map((i) => backgroundContinues(s, i)), [true, false, true, false]);
+});
+
+test('backgroundContinues: false on the last slide even when flagged', () => {
+    assert.equal(backgroundContinues([slide(), slide({ bg: true })], 1), false);
 });
 
 test('seamShiftToWorldX: one slide width at the object depth', () => {
