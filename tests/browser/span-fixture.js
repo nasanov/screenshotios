@@ -1,0 +1,101 @@
+// Dev-only helper for checking slide rendering in a browser (e.g. Playwright).
+// Not loaded by index.html. Inject into a running app page, then use
+// window.spanFixture. It replaces the current project's slides, so run it in
+// a throwaway browser profile.
+(function () {
+    function makeTestImage(width, height) {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const g = c.getContext('2d');
+        const colors = ['#e63946', '#f1c453', '#2a9d8f', '#264653', '#8338ec', '#ff006e'];
+        const stripe = width / colors.length;
+        colors.forEach((col, i) => {
+            g.fillStyle = col;
+            g.fillRect(i * stripe, 0, stripe + 1, height);
+        });
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 12;
+        for (let d = -height; d < width + height; d += 160) {
+            g.beginPath();
+            g.moveTo(d, 0);
+            g.lineTo(d + height, height);
+            g.stroke();
+        }
+        return new Promise((resolve) => {
+            const src = c.toDataURL('image/png');
+            const img = new Image();
+            img.onload = () => resolve({ img, src });
+            img.src = src;
+        });
+    }
+
+    function waitFor(predicate, timeoutMs = 15000) {
+        return new Promise((resolve, reject) => {
+            const start = Date.now();
+            (function poll() {
+                if (predicate()) return resolve();
+                if (Date.now() - start > timeoutMs) return reject(new Error('waitFor timed out'));
+                setTimeout(poll, 50);
+            })();
+        });
+    }
+
+    async function setup({ count = 2, use3D = false } = {}) {
+        state.screenshots.length = 0;
+        state.selectedIndex = 0;
+        const { img, src } = await makeTestImage(1290, 2796);
+        for (let i = 0; i < count; i++) {
+            createNewScreenshot(img, src, `fixture-${i + 1}.png`, 'en');
+        }
+        state.selectedIndex = 0;
+        showThreeJS(use3D);
+        if (use3D) {
+            state.screenshots.forEach((s) => { s.screenshot.use3D = true; s.screenshot.device3D = 'iphone'; });
+            await waitFor(() => phoneModelLoaded);
+            updateScreenTexture();
+        }
+        updateCanvas();
+    }
+
+    function renderSlide(index) {
+        const dims = getCanvasDimensions();
+        const c = document.createElement('canvas');
+        renderScreenshotToCanvas(index, c, c.getContext('2d'), dims, 1);
+        return c.getContext('2d').getImageData(0, 0, dims.width, dims.height);
+    }
+
+    async function hashSlide(index) {
+        const digest = await crypto.subtle.digest('SHA-256', renderSlide(index).data);
+        return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // Hash of the main editor canvas (the path export uses) for slide `index`.
+    async function hashMain(index) {
+        state.selectedIndex = index;
+        updateCanvas();
+        const c = document.getElementById('preview-canvas');
+        const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const digest = await crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // The fixed scenario the baseline hashes in baseline-hashes.json come from:
+    // two slides, slide 0 tilted, all span flags off.
+    async function baseline(use3D) {
+        await setup({ use3D });
+        if (use3D) state.screenshots[0].screenshot.rotation3D = { x: 10, y: -20, z: 5 };
+        else Object.assign(state.screenshots[0].screenshot, { rotation: 8, perspective: 5 });
+        updateCanvas();
+        return {
+            side: [await hashSlide(0), await hashSlide(1)],
+            main: [await hashMain(0), await hashMain(1)],
+        };
+    }
+
+    function seam(index) {
+        return seamColumnDiff(renderSlide(index), renderSlide(index + 1));
+    }
+
+    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, seam, waitFor };
+})();
