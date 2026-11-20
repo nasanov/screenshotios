@@ -3681,6 +3681,30 @@ function setupEventListeners() {
         }
     });
 
+    // Project actions ("more") menu: rename, export, import, delete
+    const projectActions = document.getElementById('project-actions');
+    const projectActionsBtn = document.getElementById('project-actions-btn');
+    const setProjectActionsOpen = (open) => {
+        projectActions.classList.toggle('open', open);
+        projectActionsBtn.setAttribute('aria-expanded', String(open));
+    };
+    projectActionsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        projectDropdown.classList.remove('open');
+        setProjectActionsOpen(!projectActions.classList.contains('open'));
+    });
+    // Any item click closes the menu; the item's own handler still runs
+    document.getElementById('project-actions-menu').addEventListener('click', () => setProjectActionsOpen(false));
+    document.addEventListener('click', (e) => {
+        if (!projectActions.contains(e.target)) setProjectActionsOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && projectActions.classList.contains('open')) {
+            setProjectActionsOpen(false);
+            projectActionsBtn.focus();
+        }
+    });
+
     document.getElementById('new-project-btn').addEventListener('click', () => {
         document.getElementById('project-modal-title').textContent = 'New Project';
         document.getElementById('project-name-input').value = '';
