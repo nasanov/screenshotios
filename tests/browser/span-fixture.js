@@ -93,9 +93,56 @@
         };
     }
 
+    // Bytes that differ between drawScreenshot() (main path) and
+    // drawScreenshotToContext() on the same canvas. Must be 0 once unified.
+    function mainVsContextDiff(index) {
+        state.selectedIndex = index;
+        updateCanvas();
+        const c = document.getElementById('preview-canvas');
+        const g = c.getContext('2d');
+        const dims = getCanvasDimensions();
+        g.clearRect(0, 0, c.width, c.height);
+        drawScreenshot();
+        const a = g.getImageData(0, 0, c.width, c.height).data;
+        g.clearRect(0, 0, c.width, c.height);
+        drawScreenshotToContext(g, dims, getScreenshotImage(state.screenshots[index]), getScreenshotSettings());
+        const b = g.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+        updateCanvas();
+        return n;
+    }
+
+    // Count of bytes differing by more than 10 levels (anti-aliasing of rotated
+    // images varies slightly with position) between slide `index` rendered with seamShift
+    // `shift` and the unshifted render moved right by shift * width pixels.
+    // Uses a solid background so only the phone moves.
+    function shiftMismatch(index, shift) {
+        const s = state.screenshots[index];
+        const saved = { bg: JSON.stringify(s.background), ss: JSON.stringify(s.screenshot) };
+        s.background.type = 'solid';
+        s.background.solid = '#202020';
+        s.screenshot.continueAcross = true;
+        s.screenshot.seamShift = 0;
+        const a = renderSlide(index);
+        s.screenshot.seamShift = shift;
+        const b = renderSlide(index);
+        s.background = JSON.parse(saved.bg);
+        s.screenshot = JSON.parse(saved.ss);
+        const dx = Math.round(shift * a.width);
+        let n = 0;
+        for (let y = 0; y < a.height; y++) {
+            for (let x = Math.max(0, dx); x < Math.min(a.width, a.width + dx); x++) {
+                const ib = (y * a.width + x) * 4, ia = (y * a.width + x - dx) * 4;
+                for (let c = 0; c < 4; c++) if (Math.abs(a.data[ia + c] - b.data[ib + c]) > 10) n++;
+            }
+        }
+        return n;
+    }
+
     function seam(index) {
         return seamColumnDiff(renderSlide(index), renderSlide(index + 1));
     }
 
-    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, seam, waitFor };
+    window.spanFixture = { setup, renderSlide, hashSlide, hashMain, baseline, mainVsContextDiff, shiftMismatch, seam, waitFor };
 })();

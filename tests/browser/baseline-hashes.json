@@ -1,11 +1,23 @@
 {
-  "note": "spanFixture.baseline(use3D) on a freshly loaded page, 2D run before 3D. 'side' = renderScreenshotToCanvas (offscreen, exact). 'main' = editor canvas, which export uses; its gradient can drift by 1 level once the canvas is GPU-accelerated, so compare 'main' only on a fresh page.",
+  "note": "spanFixture.baseline(use3D) on a freshly loaded page, 2D run before 3D. 'side' = renderScreenshotToCanvas (offscreen, exact). 'main' = editor canvas, which export uses; its gradient can drift by 1 level once the canvas is GPU-accelerated, so compare 'main' only on a fresh page. Since Task 3 the 2D main path is the shared renderer, so 2D 'main' equals 'side'.",
   "2d": {
-    "side": ["57117b0da1cbe319db26b52acff1aed0c3f1a40e65024c577c89c32c408ad6e9", "9c2c47ff158e64b7a6e4ba6ef7296b1780e11323467d0a647e78c09682d3c8ed"],
-    "main": ["b302076f7583de75554ad7ed01ddad1e9af0b5b8caeddd4d9077594474276d38", "7d7a2167aec3068cef975aebd24d54180eada1d4adedd35c5c5a44eea826164f"]
+    "side": [
+      "57117b0da1cbe319db26b52acff1aed0c3f1a40e65024c577c89c32c408ad6e9",
+      "9c2c47ff158e64b7a6e4ba6ef7296b1780e11323467d0a647e78c09682d3c8ed"
+    ],
+    "main": [
+      "57117b0da1cbe319db26b52acff1aed0c3f1a40e65024c577c89c32c408ad6e9",
+      "9c2c47ff158e64b7a6e4ba6ef7296b1780e11323467d0a647e78c09682d3c8ed"
+    ]
   },
   "3d": {
-    "side": ["5003f1794cbc2fa01656541412358d2b8a1de9a1cd377c2f86ee6c4839e2b495", "b09b9957cdcd234a60a0f4b14fc9cbb659b2e64e5bfbd1d5552b1a1531c1d6f3"],
-    "main": ["5003f1794cbc2fa01656541412358d2b8a1de9a1cd377c2f86ee6c4839e2b495", "da1fd86b897ea208dd6ffadbf8f3fe4566797aa4f8364ed7ae0bea7805de4e4c"]
+    "side": [
+      "5003f1794cbc2fa01656541412358d2b8a1de9a1cd377c2f86ee6c4839e2b495",
+      "b09b9957cdcd234a60a0f4b14fc9cbb659b2e64e5bfbd1d5552b1a1531c1d6f3"
+    ],
+    "main": [
+      "5003f1794cbc2fa01656541412358d2b8a1de9a1cd377c2f86ee6c4839e2b495",
+      "da1fd86b897ea208dd6ffadbf8f3fe4566797aa4f8364ed7ae0bea7805de4e4c"
+    ]
   }
 }
