@@ -75,12 +75,14 @@ const state = {
                     subheadlineSize: 50,
                     position: 'top',
                     offsetY: 12,
+                    offsetX: 0,
                     lineHeight: 110
                 }
             },
             currentLayoutLang: 'en',
             position: 'top',
             offsetY: 12,
+            offsetX: 0,
             lineHeight: 110,
             subheadlineEnabled: false,
             subheadlines: { en: '' },
@@ -158,6 +160,7 @@ function getTextLanguageSettings(text, lang) {
             subheadlineSize: sourceSettings ? sourceSettings.subheadlineSize : (text.subheadlineSize || 50),
             position: sourceSettings ? sourceSettings.position : (text.position || 'top'),
             offsetY: sourceSettings ? sourceSettings.offsetY : (typeof text.offsetY === 'number' ? text.offsetY : 12),
+            offsetX: sourceSettings && typeof sourceSettings.offsetX === 'number' ? sourceSettings.offsetX : (typeof text.offsetX === 'number' ? text.offsetX : 0),
             lineHeight: sourceSettings ? sourceSettings.lineHeight : (text.lineHeight || 110)
         };
     }
@@ -171,10 +174,12 @@ function getEffectiveLayout(text, lang) {
             subheadlineSize: text.subheadlineSize || 50,
             position: text.position || 'top',
             offsetY: typeof text.offsetY === 'number' ? text.offsetY : 12,
+            offsetX: typeof text.offsetX === 'number' ? text.offsetX : 0,
             lineHeight: text.lineHeight || 110
         };
     }
-    return getTextLanguageSettings(text, lang);
+    const settings = getTextLanguageSettings(text, lang);
+    return typeof settings.offsetX === 'number' ? settings : { ...settings, offsetX: 0 };
 }
 
 function normalizeTextSettings(text) {
@@ -1916,12 +1921,14 @@ function resetStateToDefaults() {
                     subheadlineSize: 50,
                     position: 'top',
                     offsetY: 12,
+                    offsetX: 0,
                     lineHeight: 110
                 }
             },
             currentLayoutLang: 'en',
             position: 'top',
             offsetY: 12,
+            offsetX: 0,
             lineHeight: 110,
             subheadlineEnabled: false,
             subheadlines: { en: '' },
@@ -2282,6 +2289,8 @@ function syncUIWithState() {
     });
     document.getElementById('text-offset-y').value = layoutSettings.offsetY;
     document.getElementById('text-offset-y-value').textContent = formatValue(layoutSettings.offsetY) + '%';
+    document.getElementById('text-offset-x').value = layoutSettings.offsetX;
+    document.getElementById('text-offset-x-value').textContent = formatValue(layoutSettings.offsetX) + '%';
     document.getElementById('line-height').value = layoutSettings.lineHeight;
     document.getElementById('line-height-value').textContent = formatValue(layoutSettings.lineHeight) + '%';
     const currentSubheadline = txt.subheadlines ? (txt.subheadlines[subheadlineLang] || '') : (txt.subheadline || '');
@@ -4545,6 +4554,7 @@ function setupEventListeners() {
                     subheadlineSize: text.subheadlineSize || 50,
                     position: text.position || 'top',
                     offsetY: typeof text.offsetY === 'number' ? text.offsetY : 12,
+                    offsetX: typeof text.offsetX === 'number' ? text.offsetX : 0,
                     lineHeight: text.lineHeight || 110
                 };
             });
@@ -4637,6 +4647,12 @@ function setupEventListeners() {
     document.getElementById('text-offset-y').addEventListener('input', (e) => {
         setTextLanguageValue('offsetY', parseInt(e.target.value));
         document.getElementById('text-offset-y-value').textContent = formatValue(e.target.value) + '%';
+        updateCanvas();
+    });
+
+    document.getElementById('text-offset-x').addEventListener('input', (e) => {
+        setTextLanguageValue('offsetX', parseInt(e.target.value));
+        document.getElementById('text-offset-x-value').textContent = formatValue(e.target.value) + '%';
         updateCanvas();
     });
 
@@ -6041,6 +6057,8 @@ function updateTextUI(text) {
     });
     document.getElementById('text-offset-y').value = layoutSettings.offsetY;
     document.getElementById('text-offset-y-value').textContent = formatValue(layoutSettings.offsetY) + '%';
+    document.getElementById('text-offset-x').value = layoutSettings.offsetX;
+    document.getElementById('text-offset-x-value').textContent = formatValue(layoutSettings.offsetX) + '%';
     document.getElementById('line-height').value = layoutSettings.lineHeight;
     document.getElementById('line-height-value').textContent = formatValue(layoutSettings.lineHeight) + '%';
     document.getElementById('subheadline-text').value = subheadlineText;
@@ -7341,6 +7359,9 @@ function drawTextToContext(context, dims, txt) {
         ? dims.height * (layoutSettings.offsetY / 100)
         : dims.height * (1 - layoutSettings.offsetY / 100);
 
+    // Horizontal offset moves the text block's center, as a % of slide width.
+    const centerX = dims.width / 2 + dims.width * (layoutSettings.offsetX / 100);
+
     context.textAlign = 'center';
     context.textBaseline = layoutSettings.position === 'top' ? 'top' : 'bottom';
 
@@ -7364,13 +7385,13 @@ function drawTextToContext(context, dims, txt) {
         lines.forEach((line, i) => {
             const y = currentY + i * lineHeight;
             lastLineY = y;
-            context.fillText(line, dims.width / 2, y);
+            context.fillText(line, centerX, y);
 
             // Calculate text metrics for decorations
             const textWidth = context.measureText(line).width;
             const fontSize = headlineLayout.headlineSize;
             const lineThickness = Math.max(2, fontSize * 0.05);
-            const x = dims.width / 2 - textWidth / 2;
+            const x = centerX - textWidth / 2;
 
             // Draw underline
             if (txt.headlineUnderline) {
@@ -7421,13 +7442,13 @@ function drawTextToContext(context, dims, txt) {
 
         lines.forEach((line, i) => {
             const y = subY + i * subLineHeight;
-            context.fillText(line, dims.width / 2, y);
+            context.fillText(line, centerX, y);
 
             // Calculate text metrics for decorations
             const textWidth = context.measureText(line).width;
             const fontSize = subheadlineLayout.subheadlineSize;
             const lineThickness = Math.max(2, fontSize * 0.05);
-            const x = dims.width / 2 - textWidth / 2;
+            const x = centerX - textWidth / 2;
 
             // Draw underline (using 'top' baseline for subheadline)
             if (txt.subheadlineUnderline) {
@@ -7759,6 +7780,9 @@ function drawText() {
         ? dims.height * (layoutSettings.offsetY / 100)
         : dims.height * (1 - layoutSettings.offsetY / 100);
 
+    // Horizontal offset moves the text block's center, as a % of slide width.
+    const centerX = dims.width / 2 + dims.width * (layoutSettings.offsetX / 100);
+
     ctx.textAlign = 'center';
     ctx.textBaseline = layoutSettings.position === 'top' ? 'top' : 'bottom';
 
@@ -7781,14 +7805,14 @@ function drawText() {
         lines.forEach((line, i) => {
             const y = currentY + i * lineHeight;
             lastLineY = y;
-            ctx.fillText(line, dims.width / 2, y);
+            ctx.fillText(line, centerX, y);
 
             // Calculate text metrics for decorations
             // When textBaseline is 'top', y is at top of text; when 'bottom', y is at bottom
             const textWidth = ctx.measureText(line).width;
             const fontSize = headlineLayout.headlineSize;
             const lineThickness = Math.max(2, fontSize * 0.05);
-            const x = dims.width / 2 - textWidth / 2;
+            const x = centerX - textWidth / 2;
 
             // Draw underline
             if (text.headlineUnderline) {
@@ -7839,13 +7863,13 @@ function drawText() {
 
         lines.forEach((line, i) => {
             const y = subY + i * subLineHeight;
-            ctx.fillText(line, dims.width / 2, y);
+            ctx.fillText(line, centerX, y);
 
             // Calculate text metrics for decorations
             const textWidth = ctx.measureText(line).width;
             const fontSize = subheadlineLayout.subheadlineSize;
             const lineThickness = Math.max(2, fontSize * 0.05);
-            const x = dims.width / 2 - textWidth / 2;
+            const x = centerX - textWidth / 2;
 
             // Draw underline (using 'top' baseline for subheadline)
             if (text.subheadlineUnderline) {
